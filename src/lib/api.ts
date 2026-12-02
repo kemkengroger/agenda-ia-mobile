@@ -92,14 +92,17 @@ export function registerAccount(input: {
   email: string;
   motDePasse: string;
   consentementIA: true;
-}): Promise<User> {
+}): Promise<{
+  message: string;
+  utilisateur: Omit<User, 'preferences'>;
+}> {
   return request('/auth/register', { method: 'POST', body: input });
 }
 
 export function login(email: string, motDePasse: string): Promise<{
   jetonAcces: string;
   expireDans: number;
-  utilisateur: User;
+  utilisateur: Omit<User, 'preferences'>;
 }> {
   return request('/auth/login', { method: 'POST', body: { email, motDePasse } });
 }

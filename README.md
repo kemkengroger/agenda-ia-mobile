@@ -22,9 +22,11 @@ développement.
    npx expo start
    ```
 
-Pour un téléphone physique, remplacez `localhost` par l'adresse IP de
-l'ordinateur sur le réseau local. En production, utilisez l'URL HTTPS publique
-de la gateway.
+`localhost` convient au Web local et au simulateur iOS. Pour l'émulateur
+Android, utilisez `http://10.0.2.2:8080/api/v1`. Pour un téléphone physique,
+remplacez `localhost` par l'adresse IP locale de l'ordinateur et vérifiez que
+le téléphone et l'ordinateur sont sur le même réseau. En production, utilisez
+l'URL HTTPS publique de la gateway.
 
 ## Parcours disponibles
 

@@ -73,9 +73,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     const response = await loginRequest(email, password);
+    const currentUser = await getCurrentUser(response.jetonAcces);
     await saveAccessToken(response.jetonAcces);
     setAccessToken(response.jetonAcces);
-    setUser(response.utilisateur);
+    setUser(currentUser);
     setStartupError(null);
     setSessionNotice(null);
   };
