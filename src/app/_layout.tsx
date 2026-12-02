@@ -7,8 +7,11 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AuthProvider, useAuth } from '@/context/auth-context';
+import { EventsProvider } from '@/context/events-context';
+import { configureNotifications } from '@/lib/reminders';
 
 void SplashScreen.preventAutoHideAsync();
+configureNotifications();
 
 function Navigation() {
   const { accessToken, isReady, startupError } = useAuth();
@@ -33,6 +36,7 @@ function Navigation() {
         <Stack.Screen name="register" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="events/new" />
+        <Stack.Screen name="events/[id]/edit" />
         <Stack.Screen name="invitation/[token]" />
       </Stack>
       {!isReady && !isPublicRoute ? (
@@ -56,7 +60,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
-        <Navigation />
+        <EventsProvider>
+          <Navigation />
+        </EventsProvider>
       </AuthProvider>
       <AnimatedSplashOverlay />
     </ThemeProvider>

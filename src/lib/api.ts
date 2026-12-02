@@ -28,6 +28,14 @@ export type Invitation = Pick<Event, 'titre' | 'dateDebut' | 'dateFin' | 'lieu'>
   organisateur: string;
 };
 
+export type EventInput = {
+  titre: string;
+  dateDebut: string;
+  dateFin: string;
+  lieu?: string;
+  description?: string;
+};
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -126,13 +134,20 @@ export function listEvents(token: string): Promise<Event[]> {
   return request('/events', { token });
 }
 
-export function createEvent(token: string, event: {
-  titre: string;
-  dateDebut: string;
-  dateFin: string;
-  lieu?: string;
-}): Promise<Event> {
+export function createEvent(token: string, event: EventInput): Promise<Event> {
   return request('/events', { method: 'POST', token, body: event });
+}
+
+export function updateEvent(
+  token: string,
+  eventId: number | string,
+  event: EventInput
+): Promise<Event> {
+  return request(`/events/${encodeURIComponent(String(eventId))}`, { method: 'PUT', token, body: event });
+}
+
+export function deleteEvent(token: string, eventId: number | string): Promise<void> {
+  return request(`/events/${encodeURIComponent(String(eventId))}`, { method: 'DELETE', token });
 }
 
 export function createEventShareLink(token: string, eventId: number | string): Promise<{

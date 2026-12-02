@@ -1,37 +1,17 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { Alert } from 'react-native';
 
 import { ActionButton, AppScreen, Field, Notice } from '@/components/form-controls';
 import { ThemedText } from '@/components/themed-text';
-import { useAuth } from '@/context/auth-context';
-import { ApiError, createEvent } from '@/lib/api';
-
-function localDate(value: Date): string {
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, '0');
-  const day = String(value.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function localTime(value: Date): string {
-  return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
-}
-
-function isValidLocalDateTime(date: string, time: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return false;
-  const [year, month, day] = date.split('-').map(Number);
-  const [hour, minute] = time.split(':').map(Number);
-  const parsed = new Date(year, month - 1, day, hour, minute);
-  return parsed.getFullYear() === year
-    && parsed.getMonth() === month - 1
-    && parsed.getDate() === day
-    && parsed.getHours() === hour
-    && parsed.getMinutes() === minute;
-}
+import { useEvents } from '@/context/events-context';
+import { findConflict } from '@/lib/conflicts';
+import { combineLocalDateTime, isValidLocalDateTime, localDate, localTime } from '@/lib/datetime-fields';
+import { ApiError, type EventInput } from '@/lib/api';
 
 export default function NewEventScreen() {
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { events, createEvent } = useEvents();
   const now = new Date();
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(localDate(now));
@@ -41,28 +21,11 @@ export default function NewEventScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const onSave = async () => {
-    if (!accessToken) return;
-    if (!isValidLocalDateTime(date, startTime) || !isValidLocalDateTime(date, endTime)) {
-      setError('Saisissez une date valide au format AAAA-MM-JJ et des heures au format HH:MM.');
-      return;
-    }
-    const start = new Date(`${date}T${startTime}:00`);
-    const end = new Date(`${date}T${endTime}:00`);
-    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
-      setError('Vérifiez la date et les heures : la fin doit être après le début.');
-      return;
-    }
-
+  const submit = async (input: EventInput) => {
     setSaving(true);
     setError('');
     try {
-      await createEvent(accessToken, {
-        titre: title.trim(),
-        dateDebut: start.toISOString(),
-        dateFin: end.toISOString(),
-        lieu: location.trim() || undefined
-      });
+      await createEvent(input);
       router.back();
     } catch (requestError) {
       setError(requestError instanceof ApiError
@@ -71,6 +34,42 @@ export default function NewEventScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const onSave = () => {
+    if (!isValidLocalDateTime(date, startTime) || !isValidLocalDateTime(date, endTime)) {
+      setError('Saisissez une date valide au format AAAA-MM-JJ et des heures au format HH:MM.');
+      return;
+    }
+    const start = combineLocalDateTime(date, startTime);
+    const end = combineLocalDateTime(date, endTime);
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+      setError('Vérifiez la date et les heures : la fin doit être après le début.');
+      return;
+    }
+
+    setError('');
+    const input: EventInput = {
+      titre: title.trim(),
+      dateDebut: start.toISOString(),
+      dateFin: end.toISOString(),
+      lieu: location.trim() || undefined
+    };
+
+    const conflict = findConflict(events, input);
+    if (conflict) {
+      Alert.alert(
+        'Conflit d’horaires',
+        `Vous avez déjà « ${conflict.titre} » sur ce créneau. Voulez-vous quand même l’ajouter ?`,
+        [
+          { text: 'Modifier', style: 'cancel' },
+          { text: 'Ajouter quand même', onPress: () => void submit(input) }
+        ]
+      );
+      return;
+    }
+
+    void submit(input);
   };
 
   return (
@@ -103,7 +102,7 @@ export default function NewEventScreen() {
       {error ? <Notice message={error} /> : null}
       <ActionButton
         label={saving ? 'Enregistrement…' : 'Enregistrer'}
-        onPress={() => void onSave()}
+        onPress={onSave}
         disabled={saving || !title.trim() || !date || !startTime || !endTime}
       />
     </AppScreen>
