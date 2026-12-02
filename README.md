@@ -28,6 +28,14 @@ remplacez `localhost` par l'adresse IP locale de l'ordinateur et vérifiez que
 le téléphone et l'ordinateur sont sur le même réseau. En production, utilisez
 l'URL HTTPS publique de la gateway.
 
+Les requêtes IA utilisent le jeton de la session connectée. Les réponses
+simulées sont désactivées par défaut ; pour une démonstration sans backend,
+activez-les avant de lancer Expo :
+
+```powershell
+$env:EXPO_PUBLIC_AI_MOCKS = "true"
+```
+
 ## Parcours disponibles
 
 - Création de compte avec consentement explicite au traitement IA, connexion

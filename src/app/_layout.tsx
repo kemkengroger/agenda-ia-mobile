@@ -7,6 +7,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AuthProvider, useAuth } from '@/context/auth-context';
+import { AIProvider } from '@/context/ai-context';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -56,7 +57,9 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider>
-        <Navigation />
+        <AIProvider>
+          <Navigation />
+        </AIProvider>
       </AuthProvider>
       <AnimatedSplashOverlay />
     </ThemeProvider>
@@ -66,7 +69,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 10,
     alignItems: 'center',
     justifyContent: 'center',

@@ -11,6 +11,7 @@ import {
   type User
 } from '@/lib/api';
 import { readAccessToken, removeAccessToken, saveAccessToken } from '@/lib/secure-session';
+import { setAuthToken } from '@/services/api-client';
 
 type AuthContextValue = {
   accessToken: string | null;
@@ -47,10 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (savedToken) {
           setAccessToken(savedToken);
+          setAuthToken(savedToken);
           try {
             setUser(await getCurrentUser(savedToken));
           } catch (error) {
             if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+              setAuthToken(null);
               await removeAccessToken();
               if (active) setAccessToken(null);
             } else {
@@ -75,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const response = await loginRequest(email, password);
     const currentUser = await getCurrentUser(response.jetonAcces);
     await saveAccessToken(response.jetonAcces);
+    setAuthToken(response.jetonAcces);
     setAccessToken(response.jetonAcces);
     setUser(currentUser);
     setStartupError(null);
@@ -104,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error('Impossible de supprimer le jeton enregistré sur cet appareil:', error);
       notice = 'Impossible de supprimer le jeton enregistré. Vérifiez le stockage sécurisé de l’appareil.';
     } finally {
+      setAuthToken(null);
       setAccessToken(null);
       setUser(null);
       setSessionNotice(notice);
