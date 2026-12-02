@@ -1,56 +1,35 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DayView } from '@/components/calendar/day-view';
+import { ListView } from '@/components/calendar/list-view';
+import { MonthView } from '@/components/calendar/month-view';
+import { ViewSwitcher, type CalendarViewKind } from '@/components/calendar/view-switcher';
+import { WeekView } from '@/components/calendar/week-view';
 import { ActionButton, AppScreen, Notice } from '@/components/form-controls';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useAuth } from '@/context/auth-context';
-import { ApiError, createEventShareLink, listEvents, type Event } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { useEvents } from '@/context/events-context';
+import { startOfDay } from '@/lib/calendar-utils';
+import type { LocalEvent } from '@/lib/local-events-store';
 
-export default function HomeScreen() {
+export default function AgendaScreen() {
   const router = useRouter();
-  const { accessToken, user, signOut } = useAuth();
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [sharingId, setSharingId] = useState<string | null>(null);
+  const { user, signOut } = useAuth();
+  const { events, loading, offline, error, pendingCount } = useEvents();
+  const [view, setView] = useState<CalendarViewKind>('liste');
+  const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
 
-  const refreshEvents = useCallback(async () => {
-    if (!accessToken) return;
-    setLoading(true);
-    setError('');
-    try {
-      setEvents(await listEvents(accessToken));
-    } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : 'Impossible de charger les événements.');
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken]);
-
-  useFocusEffect(useCallback(() => {
-    void refreshEvents();
-  }, [refreshEvents]));
-
-  const onShare = async (event: Event) => {
-    if (!accessToken) return;
-    setSharingId(String(event.id));
-    setError('');
-    try {
-      const { shareUrl, expireLe } = await createEventShareLink(accessToken, event.id);
-      await Share.share({
-        message: `${event.titre}\n${shareUrl}\nLien valable jusqu’au ${formatDateTime(expireLe)}.`,
-        url: shareUrl,
-        title: event.titre
-      });
-    } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : 'Impossible de partager cet événement.');
-    } finally {
-      setSharingId(null);
-    }
+  const openEvent = (event: LocalEvent) => router.push({
+    pathname: '/events/[id]/edit',
+    params: { id: String(event.id) }
+  });
+  const openDay = (date: Date) => {
+    setAnchor(startOfDay(date));
+    setView('jour');
   };
 
   return (
@@ -71,28 +50,33 @@ export default function HomeScreen() {
           </View>
 
           <ActionButton label="Créer un événement" onPress={() => router.push('/events/new')} />
+
+          {offline ? (
+            <Notice message={pendingCount
+              ? `Mode hors ligne : ${pendingCount} modification(s) en attente de synchronisation.`
+              : 'Mode hors ligne : vos événements locaux restent consultables et modifiables.'} />
+          ) : null}
           {error ? <Notice message={error} /> : null}
           {loading ? <ThemedText>Chargement des événements…</ThemedText> : null}
-          {!loading && !events.length ? (
-            <ThemedText themeColor="textSecondary">
-              Aucun événement pour le moment. Créez-en un pour commencer à partager votre agenda.
-            </ThemedText>
+
+          <ViewSwitcher value={view} onChange={setView} />
+
+          {!loading && view === 'liste' ? <ListView events={events} onSelect={openEvent} /> : null}
+          {!loading && view === 'jour' ? (
+            <DayView date={anchor} onChangeDate={setAnchor} events={events} onSelect={openEvent} />
           ) : null}
-          {events.map((event) => (
-            <ThemedView key={String(event.id)} type="backgroundElement" style={styles.eventCard}>
-              <View style={styles.eventDetails}>
-                <ThemedText type="subtitle" style={styles.eventTitle}>{event.titre}</ThemedText>
-                <ThemedText>{formatDateTime(event.dateDebut)}</ThemedText>
-                <ThemedText themeColor="textSecondary">{event.lieu || 'Lieu non précisé'}</ThemedText>
-              </View>
-              <ActionButton
-                label={sharingId === String(event.id) ? 'Création du lien…' : 'Partager par lien'}
-                onPress={() => void onShare(event)}
-                disabled={sharingId !== null}
-                secondary
-              />
-            </ThemedView>
-          ))}
+          {!loading && view === 'semaine' ? (
+            <WeekView
+              anchor={anchor}
+              onChangeAnchor={setAnchor}
+              events={events}
+              onSelectEvent={openEvent}
+              onSelectDay={openDay}
+            />
+          ) : null}
+          {!loading && view === 'mois' ? (
+            <MonthView anchor={anchor} onChangeAnchor={setAnchor} events={events} onSelectDay={openDay} />
+          ) : null}
         </AppScreen>
       </SafeAreaView>
     </ThemedView>
@@ -105,8 +89,5 @@ const styles = StyleSheet.create({
   header: { gap: 16 },
   heading: { gap: 4 },
   title: { fontSize: 32, lineHeight: 40 },
-  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  eventCard: { gap: 16, padding: 18, borderRadius: 16 },
-  eventDetails: { gap: 4 },
-  eventTitle: { fontSize: 20, lineHeight: 28 }
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
 });
