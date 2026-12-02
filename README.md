@@ -1,57 +1,48 @@
-# Welcome to your Expo app 👋
+# Agenda IA - application mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application Expo/React Native pour Android et iOS, avec une interface Web de
+développement.
 
-## Get started
+## Démarrage
 
-1. Install dependencies
+1. Démarrez MySQL, le backend et la gateway en suivant les instructions dans
+   [le README du backend](../agenda-ia-backend/README.md) et
+   [le README de la gateway](../agenda-ia-gateway/README.md).
+2. Installez les dépendances :
 
-   ```bash
+   ```powershell
    npm install
    ```
 
-2. Start the app
+3. Configurez l'URL de la gateway accessible depuis l'appareil avant de lancer
+   Expo :
 
-   ```bash
+   ```powershell
+   $env:EXPO_PUBLIC_API_URL = "http://localhost:8080/api/v1"
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+`localhost` convient au Web local et au simulateur iOS. Pour l'émulateur
+Android, utilisez `http://10.0.2.2:8080/api/v1`. Pour un téléphone physique,
+remplacez `localhost` par l'adresse IP locale de l'ordinateur et vérifiez que
+le téléphone et l'ordinateur sont sur le même réseau. En production, utilisez
+l'URL HTTPS publique de la gateway.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Parcours disponibles
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- Création de compte avec consentement explicite au traitement IA, connexion
+  et déconnexion avec révocation de session.
+- Choix du mode aperçu ou automatique, enregistré sur le profil utilisateur.
+- Création minimale d'un événement et partage d'un lien public valable sept
+  jours.
+- Consultation d'une invitation depuis l'application ou la page Web.
 
-## Get a fresh project
+Sur Android et iOS, le jeton d'accès est stocké avec `expo-secure-store`. En
+Web, il reste en mémoire et n'est pas persisté dans `localStorage`.
 
-When you're ready, run:
+## Vérification
 
-```bash
-npm run reset-project
+```powershell
+npx expo lint
+npx tsc --noEmit
 ```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
-"# agenda-ia-mobile" 
