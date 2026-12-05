@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
+import { Platform } from 'react-native';
 
 import type { Event } from '@/lib/api';
 
@@ -11,7 +12,7 @@ let handlerConfigured = false;
 
 /** Call once at app startup: sets the foreground handler and the Android channel. */
 export function configureNotifications(): void {
-  if (handlerConfigured) return;
+  if (Platform.OS === 'web' || handlerConfigured) return;
   handlerConfigured = true;
 
   Notifications.setNotificationHandler({
@@ -30,6 +31,7 @@ export function configureNotifications(): void {
 }
 
 export async function requestReminderPermission(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
   const existing = await Notifications.getPermissionsAsync();
   if (existing.granted) return true;
   const requested = await Notifications.requestPermissionsAsync();
@@ -52,6 +54,7 @@ async function writeReminderMap(map: Record<string, string>): Promise<void> {
 
 /** Cancels any reminder already scheduled for this event, if one exists. */
 export async function cancelReminder(eventId: Event['id']): Promise<void> {
+  if (Platform.OS === 'web') return;
   const map = await readReminderMap();
   const key = String(eventId);
   const notificationId = map[key];
@@ -61,12 +64,21 @@ export async function cancelReminder(eventId: Event['id']): Promise<void> {
   await writeReminderMap(map);
 }
 
+export async function cancelAllReminders(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  const map = await readReminderMap();
+  for (const eventId of Object.keys(map)) {
+    await cancelReminder(eventId);
+  }
+}
+
 /**
  * Schedules a local reminder `delaiMinutes` before the event start. Does
  * nothing (and clears any previous reminder) if the trigger would be in the
  * past or notifications are disabled by the user's preferences.
  */
 export async function scheduleReminder(event: Event, delaiMinutes: number): Promise<void> {
+  if (Platform.OS === 'web') return;
   await cancelReminder(event.id);
 
   const triggerDate = new Date(new Date(event.dateDebut).getTime() - delaiMinutes * 60_000);
@@ -97,5 +109,6 @@ export async function scheduleReminder(event: Event, delaiMinutes: number): Prom
 
 /** Re-schedules reminders for every event, e.g. after startup or a timezone/preference change (BNF11). */
 export async function rescheduleAllReminders(events: Event[], delaiMinutes: number): Promise<void> {
+  if (Platform.OS === 'web') return;
   await Promise.all(events.map((event) => scheduleReminder(event, delaiMinutes)));
 }

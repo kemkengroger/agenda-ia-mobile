@@ -48,6 +48,16 @@ $env:EXPO_PUBLIC_AI_MOCKS = "true"
 Sur Android et iOS, le jeton d'accès est stocké avec `expo-secure-store`. En
 Web, il reste en mémoire et n'est pas persisté dans `localStorage`.
 
+## Dictée vocale
+
+Le bouton microphone enregistre l'audio puis l'envoie à la gateway et au
+backend Agenda IA authentifiés. Le backend utilise le modèle Whisper installé
+localement; l'enregistrement temporaire est supprimé après traitement et n'est
+pas envoyé au fournisseur IA. Le texte transcrit apparaît dans le champ de
+saisie et n'est jamais envoyé automatiquement; seul le texte relu puis envoyé
+par l'utilisateur suit ensuite le parcours IA habituel. Consultez le
+[README du backend](../backend/README.md) pour installer le moteur local.
+
 ## Vérification
 
 ```powershell

@@ -1,0 +1,17 @@
+export const AppDesign = {
+  background: '#F6F6F1',
+  surface: '#FFFFFF',
+  surfaceMuted: '#F0F1EB',
+  text: '#20251F',
+  textMuted: '#747A72',
+  border: '#E4E6DF',
+  accent: '#42664B',
+  accentDark: '#31513A',
+  accentSoft: '#E8F0E7',
+  blue: '#4C78A8',
+  blueSoft: '#EAF0F7',
+  amber: '#A56B20',
+  amberSoft: '#FFF3D9',
+  red: '#A84640',
+  redSoft: '#FBECE9',
+} as const;

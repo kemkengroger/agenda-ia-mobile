@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import {
   ApiError,
@@ -20,7 +20,7 @@ type AuthContextValue = {
   startupError: string | null;
   sessionNotice: string | null;
   setSessionNotice: (message: string | null) => void;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, rememberSession?: boolean) => Promise<void>;
   register: (input: {
     nom: string;
     email: string;
@@ -74,27 +74,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, rememberSession = true) => {
     const response = await loginRequest(email, password);
     const currentUser = await getCurrentUser(response.jetonAcces);
-    await saveAccessToken(response.jetonAcces);
+    if (rememberSession) {
+      await saveAccessToken(response.jetonAcces);
+    } else {
+      await removeAccessToken();
+    }
     setAuthToken(response.jetonAcces);
     setAccessToken(response.jetonAcces);
     setUser(currentUser);
     setStartupError(null);
     setSessionNotice(null);
-  };
+  }, []);
 
-  const register = async (input: {
+  const register = useCallback(async (input: {
     nom: string;
     email: string;
     motDePasse: string;
     consentementIA: true;
   }) => {
     await registerAccount(input);
-  };
+  }, []);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     let notice: string | null = null;
     try {
       if (accessToken) await logoutRequest(accessToken);
@@ -113,13 +117,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setSessionNotice(notice);
     }
-  };
+  }, [accessToken]);
 
-  const savePreferences = async (preferences: Partial<Preferences>) => {
+  const savePreferences = useCallback(async (preferences: Partial<Preferences>) => {
     if (!accessToken) throw new Error('Une session active est requise.');
     const savedPreferences = await updatePreferencesRequest(accessToken, preferences);
     setUser((current) => current ? { ...current, preferences: savedPreferences } : current);
-  };
+  }, [accessToken]);
 
   const value = useMemo<AuthContextValue>(() => ({
     accessToken,
@@ -132,7 +136,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register,
     signOut,
     savePreferences
-  }), [accessToken, user, isReady, startupError, sessionNotice]);
+  }), [
+    accessToken,
+    user,
+    isReady,
+    startupError,
+    sessionNotice,
+    signIn,
+    register,
+    signOut,
+    savePreferences
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

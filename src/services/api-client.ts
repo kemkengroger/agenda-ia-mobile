@@ -2,7 +2,7 @@ import { ErreurAPI } from '@/types/api';
 
 // URL de l'API Gateway (Palier 1 - OpenAPI)
 const GATEWAY_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
-const AI_TIMEOUT_MS = 15000; // Délai minimal gateway de 15s pour /ai/requests
+const AI_TIMEOUT_MS = 75000;
 
 let authToken: string | null = null;
 
@@ -39,8 +39,9 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   const requestHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(headers as Record<string, string>),
   };
 

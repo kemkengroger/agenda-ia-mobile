@@ -22,7 +22,7 @@ import {
   type LocalEvent,
   type PendingOp
 } from '@/lib/local-events-store';
-import { cancelReminder, scheduleReminder } from '@/lib/reminders';
+import { cancelAllReminders, cancelReminder, rescheduleAllReminders, scheduleReminder } from '@/lib/reminders';
 
 async function isOnline(): Promise<boolean> {
   try {
@@ -163,6 +163,21 @@ export function EventsProvider({ children }: { children: ReactNode }) {
     });
     return () => subscription.remove();
   }, [refresh]);
+
+  useEffect(() => {
+    if (loading) return;
+    const synchronizeReminders = async () => {
+      if (!remindersEnabled) {
+        await cancelAllReminders();
+        return;
+      }
+      await rescheduleAllReminders(eventsRef.current, reminderDelay);
+    };
+    void synchronizeReminders().catch((reminderError) => {
+      console.error('Impossible de synchroniser les rappels locaux:', reminderError);
+      setError('Impossible de synchroniser les rappels locaux.');
+    });
+  }, [loading, reminderDelay, remindersEnabled]);
 
   const createEvent = useCallback(async (input: EventInput): Promise<Event> => {
     if (!accessToken) throw new Error('Une session active est requise.');

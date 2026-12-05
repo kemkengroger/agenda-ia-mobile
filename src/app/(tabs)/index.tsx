@@ -1,16 +1,17 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SymbolView } from 'expo-symbols';
 
 import { DayView } from '@/components/calendar/day-view';
 import { ListView } from '@/components/calendar/list-view';
 import { MonthView } from '@/components/calendar/month-view';
 import { ViewSwitcher, type CalendarViewKind } from '@/components/calendar/view-switcher';
 import { WeekView } from '@/components/calendar/week-view';
-import { ActionButton, AppScreen, Notice } from '@/components/form-controls';
+import { AppScreen, Notice } from '@/components/form-controls';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { AppDesign } from '@/constants/app-design';
 import { useAuth } from '@/context/auth-context';
 import { useEvents } from '@/context/events-context';
 import { startOfDay } from '@/lib/calendar-utils';
@@ -18,9 +19,9 @@ import type { LocalEvent } from '@/lib/local-events-store';
 
 export default function AgendaScreen() {
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const { events, loading, offline, error, pendingCount } = useEvents();
-  const [view, setView] = useState<CalendarViewKind>('liste');
+  const [view, setView] = useState<CalendarViewKind>('jour');
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
 
   const openEvent = (event: LocalEvent) => router.push({
@@ -33,23 +34,25 @@ export default function AgendaScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
+    <View style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <AppScreen>
           <View style={styles.header}>
             <View style={styles.heading}>
-              <ThemedText type="title" style={styles.title}>Mon agenda</ThemedText>
-              <ThemedText themeColor="textSecondary">
-                {user ? `Bonjour ${user.nom}` : 'Vos événements'}
+              <ThemedText type="smallBold" style={styles.eyebrow}>AGENDA IA</ThemedText>
+              <ThemedText type="title" style={styles.title}>Mon calendrier</ThemedText>
+              <ThemedText themeColor="textSecondary" style={styles.subtitle}>
+                {user ? `Bonjour ${user.nom}, voici votre journée.` : 'Votre journée en un coup d’œil.'}
               </ThemedText>
             </View>
-            <View style={styles.headerActions}>
-              <ActionButton label="Réglages" onPress={() => router.push('/settings')} secondary />
-              <ActionButton label="Déconnexion" onPress={() => void signOut()} secondary />
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Créer un événement"
+              onPress={() => router.push('/events/new')}
+              style={({ pressed }) => [styles.addButton, pressed ? styles.pressed : null]}>
+              <SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} size={22} tintColor="#FFFFFF" />
+            </Pressable>
           </View>
-
-          <ActionButton label="Créer un événement" onPress={() => router.push('/events/new')} />
 
           {offline ? (
             <Notice message={pendingCount
@@ -77,17 +80,55 @@ export default function AgendaScreen() {
           {!loading && view === 'mois' ? (
             <MonthView anchor={anchor} onChangeAnchor={setAnchor} events={events} onSelectDay={openDay} />
           ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/demande-ia')}
+            style={({ pressed }) => [styles.assistantCard, pressed ? styles.pressed : null]}>
+            <View style={styles.assistantIcon}>
+              <SymbolView name={{ ios: 'sparkle', android: 'auto_awesome', web: 'auto_awesome' }} size={19} tintColor={AppDesign.accentDark} />
+            </View>
+            <View style={styles.assistantCopy}>
+              <ThemedText type="smallBold" style={styles.assistantTitle}>Besoin d’organiser votre journée ?</ThemedText>
+              <ThemedText themeColor="textSecondary" type="small">Demandez à votre assistant IA</ThemedText>
+            </View>
+            <ThemedText style={styles.assistantArrow}>›</ThemedText>
+          </Pressable>
         </AppScreen>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: AppDesign.background },
   safeArea: { flex: 1 },
-  header: { gap: 16 },
-  heading: { gap: 4 },
-  title: { fontSize: 32, lineHeight: 40 },
-  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  heading: { flex: 1, gap: 4 },
+  eyebrow: { color: AppDesign.accent, fontSize: 11, letterSpacing: 1.4 },
+  title: { fontSize: 30, lineHeight: 38, color: AppDesign.text },
+  subtitle: { fontSize: 14, lineHeight: 20 },
+  addButton: {
+    width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: AppDesign.accent, shadowColor: AppDesign.accentDark, shadowOpacity: 0.16,
+    shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3
+  },
+  createButton: {
+    minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: AppDesign.border,
+    backgroundColor: AppDesign.surface, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 9
+  },
+  createButtonText: { color: AppDesign.accentDark, fontWeight: '700' },
+  assistantCard: {
+    marginTop: 4, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#DDE8DC',
+    backgroundColor: AppDesign.accentSoft, flexDirection: 'row', alignItems: 'center', gap: 12
+  },
+  assistantIcon: {
+    width: 38, height: 38, borderRadius: 13, backgroundColor: AppDesign.surface,
+    alignItems: 'center', justifyContent: 'center'
+  },
+  assistantCopy: { flex: 1, gap: 3 },
+  assistantTitle: { color: AppDesign.text, fontSize: 13 },
+  assistantArrow: { color: AppDesign.accentDark, fontSize: 25, lineHeight: 28 },
+  pressed: { opacity: 0.75 }
 });

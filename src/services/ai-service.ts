@@ -1,3 +1,6 @@
+import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
+
 import { AI_TIMEOUT_MS, apiRequest } from './api-client';
 import {
   DemandeIAReponse,
@@ -15,6 +18,29 @@ function buildMockResponse(
   mode: ModeValidation
 ): DemandeIAReponse {
   const texteLower = requete.texte.toLowerCase();
+  const demandeAgenda = /\b(planifier|planifie|programmer|programme|ajouter|ajoute|créer|crée|modifier|modifie|déplacer|déplace|reprogrammer|reprogramme|supprimer|supprime|annuler|annule|créneau|disponible|agenda|calendrier|événements?)\b/i.test(
+    requete.texte
+  );
+
+  if (!demandeAgenda) {
+    return {
+      demandeId: null,
+      statut: 'conversation',
+      message: /^(bonjour|salut|hello|coucou)\b/i.test(texteLower.trim())
+        ? 'Bonjour ! Je peux discuter avec vous librement, ou consulter votre agenda si vous le souhaitez.'
+        : 'Je vous écoute. Si votre demande concerne votre agenda, dites-moi ce que vous souhaitez vérifier ou planifier.',
+      propositions: [],
+    };
+  }
+
+  if (/\b(supprimer|supprime|annuler|annule|modifier|modifie|déplacer|déplace)\b/i.test(requete.texte)) {
+    return {
+      demandeId: null,
+      statut: 'conversation',
+      message: 'Le mode simulation ne peut pas modifier votre véritable agenda. Désactivez les mocks pour effectuer cette action.',
+      propositions: [],
+    };
+  }
 
   // Cas ambigu (precision_requise)
   if (texteLower.includes('rendez-vous') && !texteLower.match(/\d+\s*h/)) {
@@ -32,7 +58,7 @@ function buildMockResponse(
     ? 'Réunion avec Awa'
     : requete.texte.trim().slice(0, 45) || 'Nouvel événement IA';
 
-  const hasConflict = isAwaMeeting || texteLower.includes('conflit');
+  const hasConflict = texteLower.includes('simuler un conflit');
 
   return {
     demandeId: 42,
@@ -119,7 +145,15 @@ export async function validerPropositionIA(
     );
   } catch (error) {
     if (USE_MOCK_FALLBACK && options?.propositionFallback) {
+      if (options.propositionFallback.action !== 'ajout') {
+        throw error;
+      }
       await new Promise((resolve) => setTimeout(resolve, 400));
+      const proposition = {
+        ...options.propositionFallback,
+        statut: 'validee' as const,
+      };
+
       const evtSaisie = options.corrections ||
         options.propositionFallback.evenement || {
           titre: 'Événement validé',
@@ -127,11 +161,7 @@ export async function validerPropositionIA(
           dateFin: '2026-11-19T16:30:00+01:00',
         };
       return {
-        proposition: {
-          ...options.propositionFallback,
-          statut: 'validee',
-          evenement: evtSaisie,
-        },
+          proposition: { ...proposition, evenement: evtSaisie },
         evenement: {
           id: 999,
           ...evtSaisie,
@@ -160,4 +190,26 @@ export async function annulerPropositionIA(
     }
     throw error;
   }
+}
+
+export async function transcrireAudio(uri: string): Promise<string> {
+  let fichierAudio: Blob;
+  let nomFichier = 'enregistrement.webm';
+  if (Platform.OS === 'web') {
+    fichierAudio = await (await fetch(uri)).blob();
+  } else {
+    const fichierLocal = new File(uri);
+    fichierAudio = fichierLocal;
+    nomFichier = fichierLocal.name;
+  }
+
+  const donnees = new FormData();
+  donnees.append('audio', fichierAudio, nomFichier);
+
+  const reponse = await apiRequest<{ transcription: string }>('/ai/transcriptions', {
+    method: 'POST',
+    body: donnees,
+    timeoutMs: 270000,
+  });
+  return reponse.transcription;
 }

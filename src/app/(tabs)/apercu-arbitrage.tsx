@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { SymbolView } from 'expo-symbols';
 import {
   ActivityIndicator,
   Alert,
@@ -13,13 +14,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppDesign } from '@/constants/app-design';
 import { useAI } from '@/context/ai-context';
+import { useEvents } from '@/context/events-context';
 import { annulerPropositionIA, validerPropositionIA } from '@/services/ai-service';
-import { EvenementSaisie } from '@/types/api';
+import type { EvenementSaisie } from '@/types/api';
 
 function formaterCreneau(dateDebutIso?: string, dateFinIso?: string): string {
   if (!dateDebutIso || !dateFinIso) {
-    return 'Jeudi 19 nov. · 14:00 – 15:00';
+    return 'Date et heure non précisées';
   }
   try {
     const debut = new Date(dateDebutIso);
@@ -45,7 +48,7 @@ function formaterCreneau(dateDebutIso?: string, dateFinIso?: string): string {
 }
 
 function extraireHeures(dateDebutIso?: string, dateFinIso?: string): string {
-  if (!dateDebutIso || !dateFinIso) return '14:00 – 15:00';
+  if (!dateDebutIso || !dateFinIso) return 'Horaire non précisé';
   try {
     const d = new Date(dateDebutIso).toLocaleTimeString('fr-FR', {
       hour: '2-digit',
@@ -57,124 +60,135 @@ function extraireHeures(dateDebutIso?: string, dateFinIso?: string): string {
     });
     return `${d} – ${f}`;
   } catch {
-    return '15:30 – 16:30';
+    return 'Horaire non disponible';
   }
 }
 
 export default function ApercuArbitrageScreen() {
-  const { propositionActive, setPropositionActive } = useAI();
-
-  // Fallback si l'utilisateur ouvre directement l'écran 8 depuis les onglets.
-  const proposition = useMemo(() => {
-    if (propositionActive) return propositionActive;
-    return {
-      id: 101,
-      action: 'ajout' as const,
-      statut: 'en_attente' as const,
-      evenement: {
-        titre: 'Réunion avec Awa',
-        dateDebut: '2026-11-19T14:00:00+01:00',
-        dateFin: '2026-11-19T15:00:00+01:00',
-        lieu: 'Non précisé (En ligne ou Bureau)',
-      },
-      conflits: [
-        {
-          id: 7,
-          titre: 'Cours de conception SI',
-          dateDebut: '2026-11-19T14:00:00+01:00',
-          dateFin: '2026-11-19T15:30:00+01:00',
-        },
-      ],
-      alternatives: [
-        {
-          dateDebut: '2026-11-19T15:30:00+01:00',
-          dateFin: '2026-11-19T16:30:00+01:00',
-        },
-      ],
-      messageIA:
-        'Conflit d’horaires détecté. Vous avez déjà « Cours de conception SI » de 14:00 à 15:30. Créneau libre optimal proposé : 15:30 – 16:30.',
-    };
-  }, [propositionActive]);
+  const {
+    propositionActive,
+    setPropositionActive,
+    propositionsEnAttente,
+    setPropositionsEnAttente,
+    ajouterMessage,
+  } = useAI();
+  const { refresh } = useEvents();
+  const proposition = propositionActive;
+  const estSuppression = proposition?.action === 'suppression';
+  const estModification = proposition?.action === 'modification';
+  const evenementCible = proposition?.evenementCible;
 
   const [chargement, setChargement] = useState(false);
   const [modalEditionVisible, setModalEditionVisible] = useState(false);
   const [titreEdite, setTitreEdite] = useState(
-    proposition.evenement?.titre || 'Réunion avec Awa'
+    proposition?.evenement?.titre || ''
   );
   const [lieuEdite, setLieuEdite] = useState(
-    proposition.evenement?.lieu || 'Non précisé (En ligne ou Bureau)'
+    proposition?.evenement?.lieu || ''
   );
   const [dateDebutEditee, setDateDebutEditee] = useState(
-    proposition.evenement?.dateDebut || '2026-11-19T14:00:00+01:00'
+    proposition?.evenement?.dateDebut || ''
   );
   const [dateFinEditee, setDateFinEditee] = useState(
-    proposition.evenement?.dateFin || '2026-11-19T15:00:00+01:00'
+    proposition?.evenement?.dateFin || ''
   );
 
-  const alternative = proposition.alternatives?.[0];
-  const aUnConflit =
-    (proposition.conflits && proposition.conflits.length > 0) ||
-    Boolean(proposition.messageIA);
+  const alternative = proposition?.alternatives?.[0];
+  const aUnConflit = Boolean(proposition?.conflits?.length);
+  const conflitPrincipal = proposition?.conflits?.[0];
 
   const creneauDemandeTexte = formaterCreneau(
-    proposition.evenement?.dateDebut,
-    proposition.evenement?.dateFin
+    proposition?.evenement?.dateDebut,
+    proposition?.evenement?.dateFin
   );
   const heuresDemandees = extraireHeures(
-    proposition.evenement?.dateDebut,
-    proposition.evenement?.dateFin
+    proposition?.evenement?.dateDebut,
+    proposition?.evenement?.dateFin
   );
   const heuresAlternative = alternative
     ? extraireHeures(alternative.dateDebut, alternative.dateFin)
-    : '15:30 – 16:30';
+    : 'Aucune alternative disponible';
+
+  const terminerProposition = (message: string, type: 'success' | undefined) => {
+    if (!proposition) return;
+    const restantes = propositionsEnAttente.filter((item) => item.id !== proposition.id);
+    setPropositionsEnAttente(restantes);
+    setPropositionActive(restantes[0] ?? null);
+    const suite = restantes.length
+      ? ` Il reste ${restantes.length} proposition${restantes.length > 1 ? 's' : ''} à vérifier.`
+      : ' Toutes les propositions ont été traitées.';
+    ajouterMessage({ role: 'assistant', texte: `${message}${suite}`, type });
+    setModalEditionVisible(false);
+    router.replace(restantes.length ? '/apercu-arbitrage' : '/demande-ia');
+  };
 
   const handleValiderAlternative = async () => {
-    if (!proposition.evenement) return;
+    if (!proposition?.evenement || !alternative) return;
     setChargement(true);
     try {
       const corrections: EvenementSaisie = {
         ...proposition.evenement,
-        dateDebut: alternative?.dateDebut || '2026-11-19T15:30:00+01:00',
-        dateFin: alternative?.dateFin || '2026-11-19T16:30:00+01:00',
+        dateDebut: alternative.dateDebut,
+        dateFin: alternative.dateFin,
       };
-      const res = await validerPropositionIA(proposition.id, {
+      await validerPropositionIA(proposition.id, {
         corrections,
         propositionFallback: proposition,
       });
-      setPropositionActive(res.proposition);
-      Alert.alert(
-        'Événement inscrit',
-        `« ${corrections.titre} » a été planifié sur le créneau ${heuresAlternative}.`,
-        [{ text: 'OK', onPress: () => router.replace('/') }]
-      );
-    } catch (err: any) {
-      Alert.alert('Erreur', err?.message || 'Impossible de valider l’alternative.');
+      await refresh();
+      const message = estModification
+        ? `« ${corrections.titre} » a été modifié sur le créneau ${heuresAlternative}.`
+        : `« ${corrections.titre} » a été ajouté à votre agenda sur le créneau ${heuresAlternative}.`;
+      terminerProposition(message, 'success');
+    } catch (err) {
+      Alert.alert('Erreur', err instanceof Error ? err.message : 'Impossible de valider l’alternative.');
     } finally {
       setChargement(false);
     }
   };
 
   const handleForcerCreneau = async () => {
+    if (!proposition || estSuppression) return;
     setChargement(true);
     try {
-      const res = await validerPropositionIA(proposition.id, {
+      await validerPropositionIA(proposition.id, {
         confirmerConflit: true,
         propositionFallback: proposition,
       });
-      setPropositionActive(res.proposition);
-      Alert.alert(
-        'Créneau maintenu',
-        `« ${proposition.evenement?.titre} » a été inscrit malgré le conflit (${heuresDemandees}).`,
-        [{ text: 'OK', onPress: () => router.replace('/') }]
+      await refresh();
+      const action = estModification ? 'modifié' : 'ajouté';
+      const message = aUnConflit
+        ? `« ${proposition.evenement?.titre || 'Événement'} » a été ${action} malgré le conflit (${heuresDemandees}).`
+        : estModification
+          ? `« ${proposition.evenement?.titre || 'Événement'} » a été modifié dans votre agenda (${heuresDemandees}).`
+          : `« ${proposition.evenement?.titre || 'Événement'} » a été ajouté à votre agenda (${heuresDemandees}).`;
+      terminerProposition(message, 'success');
+    } catch (err) {
+      Alert.alert('Erreur', err instanceof Error ? err.message : 'Impossible de forcer le créneau.');
+    } finally {
+      setChargement(false);
+    }
+  };
+
+  const handleConfirmerSuppression = async () => {
+    if (!proposition || !estSuppression) return;
+    setChargement(true);
+    try {
+      await validerPropositionIA(proposition.id, { propositionFallback: proposition });
+      await refresh();
+      terminerProposition(
+        `« ${evenementCible?.titre || 'Événement'} » a été supprimé de votre agenda.`,
+        'success'
       );
-    } catch (err: any) {
-      Alert.alert('Erreur', err?.message || 'Impossible de forcer le créneau.');
+    } catch (err) {
+      Alert.alert('Erreur', err instanceof Error ? err.message : 'Impossible de supprimer cet événement.');
     } finally {
       setChargement(false);
     }
   };
 
   const handleSauvegarderModification = async () => {
+    if (!proposition || estSuppression) return;
     if (!titreEdite.trim()) {
       Alert.alert('Champ requis', 'Le titre de l’événement est obligatoire.');
       return;
@@ -188,88 +202,160 @@ export default function ApercuArbitrageScreen() {
         dateFin: dateFinEditee,
         lieu: lieuEdite.trim() || null,
       };
-      const res = await validerPropositionIA(proposition.id, {
+      await validerPropositionIA(proposition.id, {
         corrections,
         confirmerConflit: true,
         propositionFallback: proposition,
       });
-      setPropositionActive(res.proposition);
-      Alert.alert(
-        'Proposition modifiée et validée',
-        `« ${corrections.titre} » a été enregistré dans votre agenda.`,
-        [{ text: 'OK', onPress: () => router.replace('/') }]
-      );
-    } catch (err: any) {
-      Alert.alert('Erreur', err?.message || 'Impossible d’enregistrer les corrections.');
+      await refresh();
+      const message = estModification
+        ? `« ${corrections.titre} » a été mis à jour dans votre agenda.`
+        : `« ${corrections.titre} » a été ajouté à votre agenda.`;
+      terminerProposition(message, 'success');
+    } catch (err) {
+      Alert.alert('Erreur', err instanceof Error ? err.message : 'Impossible d’enregistrer les corrections.');
     } finally {
       setChargement(false);
     }
   };
 
   const handleRejeter = async () => {
+    if (!proposition) return;
     setChargement(true);
     try {
       await annulerPropositionIA(proposition.id, proposition);
-      setPropositionActive(null);
-      Alert.alert(
-        'Proposition rejetée',
-        'Aucune modification n’a été apportée à votre agenda.',
-        [{ text: 'Retour', onPress: () => router.replace('/') }]
-      );
-    } catch (err: any) {
-      Alert.alert('Erreur', err?.message || 'Impossible d’annuler la proposition.');
+      const titre = estSuppression
+        ? evenementCible?.titre
+        : proposition.evenement?.titre;
+      terminerProposition(`La proposition « ${titre || 'Événement'} » a été refusée. Votre agenda reste inchangé.`, undefined);
+    } catch (err) {
+      Alert.alert('Erreur', err instanceof Error ? err.message : 'Impossible d’annuler la proposition.');
     } finally {
       setChargement(false);
     }
   };
 
+  if (!proposition) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.emptyState}>
+          <Text style={styles.title}>Aucune proposition à vérifier</Text>
+          <Text style={styles.subtitle}>Décrivez d’abord une demande à l’assistant.</Text>
+          <Pressable onPress={() => router.replace('/demande-ia')} style={styles.primaryButton}>
+            <Text style={styles.primaryButtonText}>Ouvrir l’assistant</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* En-tête */}
+      <View style={styles.page}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>Vérifier la proposition</Text>
+          <Text style={styles.title}>
+            {estSuppression
+              ? 'Confirmer la suppression'
+              : estModification
+                ? 'Vérifier la modification'
+                : 'Vérifier la proposition'}
+          </Text>
           <Text style={styles.subtitle}>
-            Rien n&apos;est ajouté sans votre validation explicite.
+            {propositionsEnAttente.length > 1
+              ? `${propositionsEnAttente.length} propositions à examiner, une par une.`
+              : estSuppression
+                ? 'L’événement sera supprimé uniquement après votre confirmation.'
+                : estModification
+                  ? 'L’événement existant ne changera qu’après votre confirmation.'
+                  : 'Rien n’est ajouté sans votre validation explicite.'}
           </Text>
         </View>
 
-        {/* Carte récapitulative de l'événement proposé */}
         <View style={styles.summaryCard}>
           <View style={styles.fieldBlock}>
-            <Text style={styles.fieldLabel}>TITRE</Text>
+            <Text style={styles.fieldLabel}>
+              {estSuppression
+                ? 'ÉVÉNEMENT À SUPPRIMER'
+                : estModification
+                  ? 'ÉVÉNEMENT À MODIFIER'
+                  : 'TITRE'}
+            </Text>
             <Text style={styles.fieldValue}>
-              {proposition.evenement?.titre || 'Réunion avec Awa'}
+              {(estSuppression || estModification
+                ? evenementCible?.titre
+                : proposition.evenement?.titre) || 'Titre non précisé'}
             </Text>
           </View>
 
           <View style={styles.fieldBlock}>
-            <Text style={styles.fieldLabel}>DATE ET HEURE DEMANDÉES</Text>
-            <Text style={styles.fieldValue}>{creneauDemandeTexte}</Text>
-          </View>
-
-          <View style={styles.fieldBlockLast}>
-            <Text style={styles.fieldLabel}>LIEU</Text>
+            <Text style={styles.fieldLabel}>
+              {estSuppression || estModification ? 'DATE ET HEURE ACTUELLES' : 'DATE ET HEURE DEMANDÉES'}
+            </Text>
             <Text style={styles.fieldValue}>
-              {proposition.evenement?.lieu || 'Non précisé (En ligne ou Bureau)'}
+              {estSuppression || estModification
+                ? formaterCreneau(evenementCible?.dateDebut, evenementCible?.dateFin)
+                : creneauDemandeTexte}
             </Text>
           </View>
+
+          {estModification ? (
+            <>
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>NOUVEAU TITRE</Text>
+                <Text style={styles.fieldValue}>{proposition.evenement?.titre || 'Titre non précisé'}</Text>
+              </View>
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>NOUVELLE DATE ET HEURE</Text>
+                <Text style={styles.fieldValue}>{creneauDemandeTexte}</Text>
+              </View>
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>LIEU ACTUEL</Text>
+                <Text style={styles.fieldValue}>{evenementCible?.lieu || 'Aucun lieu précisé'}</Text>
+              </View>
+              <View style={styles.fieldBlockLast}>
+                <Text style={styles.fieldLabel}>NOUVEAU LIEU</Text>
+                <Text style={styles.fieldValue}>{proposition.evenement?.lieu || 'Aucun lieu précisé'}</Text>
+              </View>
+            </>
+          ) : !estSuppression ? (
+            <View style={styles.fieldBlockLast}>
+              <Text style={styles.fieldLabel}>LIEU</Text>
+              <Text style={styles.fieldValue}>
+                {proposition.evenement?.lieu || 'Aucun lieu précisé'}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        {/* Encadré alerte conflit & alternative IA (US16 / Palier 2) */}
         {aUnConflit ? (
           <View style={styles.conflictCard}>
+            <View style={styles.conflictHeading}>
+              <SymbolView
+                name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
+                size={16}
+                tintColor={AppDesign.amber}
+              />
+              <Text style={styles.conflictBadge}>Conflit d&apos;horaires détecté.</Text>
+            </View>
             <Text style={styles.conflictText}>
-              <Text style={styles.conflictBadge}>⚠️ Conflit d&apos;horaires détecté. </Text>
-              {proposition.messageIA?.replace(/^Conflit d['’]horaires détecté\.\s*/i, '') ||
-                `Vous avez déjà « ${proposition.conflits?.[0]?.titre || 'Cours de conception SI'} » de 14:00 à 15:30. Créneau libre optimal proposé : ${heuresAlternative}.`}
+              {`Ce créneau chevauche « ${conflitPrincipal?.titre || 'un autre événement'} »${
+                conflitPrincipal
+                  ? ` de ${extraireHeures(conflitPrincipal.dateDebut, conflitPrincipal.dateFin)}`
+                  : ''
+              }. ${
+                alternative
+                  ? `Créneau libre proposé : ${heuresAlternative}.`
+                  : 'Aucun autre créneau libre n’a été proposé.'
+              }`}
             </Text>
           </View>
         ) : null}
 
-        {/* Boutons d'arbitrage (US13) */}
+        <View style={styles.spacer} />
+
         <View style={styles.actionsSection}>
-          {aUnConflit ? (
+          {!estSuppression && aUnConflit && alternative ? (
             <Pressable
               onPress={handleValiderAlternative}
               disabled={chargement}
@@ -289,33 +375,49 @@ export default function ApercuArbitrageScreen() {
           ) : null}
 
           <Pressable
-            onPress={handleForcerCreneau}
+            onPress={estSuppression ? handleConfirmerSuppression : handleForcerCreneau}
             disabled={chargement}
             style={({ pressed }) => [
-              aUnConflit ? styles.secondaryButton : styles.primaryButton,
+              estSuppression
+                ? styles.dangerButton
+                : aUnConflit
+                  ? styles.secondaryButton
+                  : styles.primaryButton,
               pressed && styles.pressed,
               chargement && styles.disabled,
             ]}>
-            <Text
-              style={
-                aUnConflit ? styles.secondaryButtonText : styles.primaryButtonText
-              }>
-              {aUnConflit
-                ? `Forcer le créneau : ${heuresDemandees}`
-                : `Valider le créneau : ${heuresDemandees}`}
-            </Text>
+            {chargement ? (
+              <ActivityIndicator
+                color={estSuppression ? AppDesign.red : aUnConflit ? AppDesign.text : '#FFFFFF'}
+              />
+            ) : (
+              <Text
+                style={
+                  estSuppression
+                    ? styles.dangerButtonText
+                    : aUnConflit
+                      ? styles.secondaryButtonText
+                      : styles.primaryButtonText
+                }>
+                {estSuppression
+                  ? 'Confirmer la suppression'
+                  : estModification
+                    ? aUnConflit
+                      ? `Forcer la modification : ${heuresDemandees}`
+                      : 'Valider la modification'
+                    : aUnConflit
+                      ? `Forcer le créneau : ${heuresDemandees}`
+                      : `Valider le créneau : ${heuresDemandees}`}
+              </Text>
+            )}
           </Pressable>
 
-          <Pressable
+          {!estSuppression ? <Pressable
             onPress={() => {
               setTitreEdite(proposition.evenement?.titre || '');
               setLieuEdite(proposition.evenement?.lieu || '');
-              setDateDebutEditee(
-                proposition.evenement?.dateDebut || '2026-11-19T14:00:00+01:00'
-              );
-              setDateFinEditee(
-                proposition.evenement?.dateFin || '2026-11-19T15:00:00+01:00'
-              );
+              setDateDebutEditee(proposition.evenement?.dateDebut || '');
+              setDateFinEditee(proposition.evenement?.dateFin || '');
               setModalEditionVisible(true);
             }}
             disabled={chargement}
@@ -323,8 +425,10 @@ export default function ApercuArbitrageScreen() {
               styles.secondaryButton,
               pressed && styles.pressed,
             ]}>
-            <Text style={styles.secondaryButtonText}>Modifier manuellement</Text>
-          </Pressable>
+            <Text style={styles.secondaryButtonText}>
+              {estModification ? 'Ajuster manuellement' : 'Modifier manuellement'}
+            </Text>
+          </Pressable> : null}
 
           <Pressable
             onPress={handleRejeter}
@@ -336,9 +440,8 @@ export default function ApercuArbitrageScreen() {
             <Text style={styles.dangerButtonText}>Rejeter la proposition</Text>
           </Pressable>
         </View>
-      </ScrollView>
+        </ScrollView>
 
-      {/* Modale d'édition manuelle (US13 - corrections avant validation) */}
       <Modal
         visible={modalEditionVisible}
         animationType="slide"
@@ -362,7 +465,7 @@ export default function ApercuArbitrageScreen() {
               style={styles.modalInput}
               value={dateDebutEditee}
               onChangeText={setDateDebutEditee}
-              placeholder="2026-11-19T15:30:00+01:00"
+              placeholder="Date de début ISO 8601"
               placeholderTextColor="#6E737D"
             />
 
@@ -371,7 +474,7 @@ export default function ApercuArbitrageScreen() {
               style={styles.modalInput}
               value={dateFinEditee}
               onChangeText={setDateFinEditee}
-              placeholder="2026-11-19T16:30:00+01:00"
+              placeholder="Date de fin ISO 8601"
               placeholderTextColor="#6E737D"
             />
 
@@ -400,120 +503,124 @@ export default function ApercuArbitrageScreen() {
           </View>
         </View>
       </Modal>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: '#121212',
-  },
+  safeArea: { flex: 1, backgroundColor: AppDesign.background },
+  page: { flex: 1, backgroundColor: AppDesign.background },
+  scroll: { flex: 1 },
   container: {
     flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 28,
+    gap: 10,
+    paddingHorizontal: 22,
+    paddingTop: 24,
+    paddingBottom: 20,
   },
-  header: {
-    marginBottom: 18,
-  },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: AppDesign.background },
+  header: { gap: 5, marginBottom: 3 },
   title: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '700',
-    color: '#FFFFFF',
-    marginBottom: 6,
+    color: AppDesign.text,
   },
   subtitle: {
-    fontSize: 15,
-    lineHeight: 21,
-    color: '#9BA1A6',
+    fontSize: 13,
+    lineHeight: 18,
+    color: AppDesign.textMuted,
   },
   summaryCard: {
-    backgroundColor: '#1C1C1E',
+    backgroundColor: AppDesign.surface,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#2C2D32',
-    padding: 18,
-    marginBottom: 16,
+    borderColor: AppDesign.border,
+    padding: 13,
   },
   fieldBlock: {
-    marginBottom: 16,
+    marginBottom: 9,
   },
   fieldBlockLast: {
     marginBottom: 0,
   },
   fieldLabel: {
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: '700',
     letterSpacing: 0.8,
-    color: '#8E939E',
+    color: AppDesign.textMuted,
     marginBottom: 4,
   },
   fieldValue: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#F4F5F7',
+    color: AppDesign.text,
   },
   conflictCard: {
-    backgroundColor: '#241E14',
-    borderRadius: 12,
+    backgroundColor: '#FFF4E1',
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: '#695122',
-    padding: 15,
-    marginBottom: 28,
+    borderColor: '#F1C57E',
+    padding: 12,
+    gap: 5,
   },
+  conflictHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   conflictBadge: {
     fontWeight: '700',
-    color: '#E5B85C',
+    color: '#754B05',
+    fontSize: 12,
   },
   conflictText: {
-    fontSize: 14,
-    lineHeight: 21,
-    color: '#DFB664',
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#754B05',
   },
+  spacer: { flexGrow: 1, minHeight: 18 },
   actionsSection: {
-    marginTop: 'auto',
-    gap: 12,
+    gap: 10,
   },
   primaryButton: {
-    backgroundColor: '#8298F8',
-    borderRadius: 12,
-    paddingVertical: 16,
+    minHeight: 48,
+    backgroundColor: AppDesign.accent,
+    borderRadius: 13,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryButtonText: {
-    color: '#11131C',
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '700',
   },
   secondaryButton: {
-    backgroundColor: '#1C1C1E',
-    borderRadius: 12,
+    backgroundColor: AppDesign.surface,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: '#2C2D32',
-    paddingVertical: 15,
+    borderColor: AppDesign.border,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   secondaryButtonText: {
-    color: '#F4F5F7',
-    fontSize: 15,
+    color: AppDesign.text,
+    fontSize: 13,
     fontWeight: '600',
   },
   dangerButton: {
-    backgroundColor: '#181415',
-    borderRadius: 12,
+    backgroundColor: AppDesign.surface,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: '#5C2629',
-    paddingVertical: 15,
+    borderColor: '#E8B6B1',
+    paddingVertical: 13,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dangerButtonText: {
-    color: '#E06C75',
-    fontSize: 15,
+    color: AppDesign.red,
+    fontSize: 13,
     fontWeight: '600',
   },
   pressed: {
@@ -524,36 +631,36 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: 'rgba(23, 30, 23, 0.36)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#1C1C1E',
+    backgroundColor: AppDesign.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
     borderTopWidth: 1,
-    borderColor: '#2E3035',
+    borderColor: AppDesign.border,
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#FFFFFF',
+    color: AppDesign.text,
     marginBottom: 14,
   },
   modalLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#9BA1A6',
+    color: AppDesign.textMuted,
     marginBottom: 6,
     marginTop: 8,
   },
   modalInput: {
-    backgroundColor: '#121212',
+    backgroundColor: AppDesign.background,
     borderWidth: 1,
-    borderColor: '#2C2D32',
+    borderColor: AppDesign.border,
     borderRadius: 10,
-    color: '#FFFFFF',
+    color: AppDesign.text,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,

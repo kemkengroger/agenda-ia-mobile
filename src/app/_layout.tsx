@@ -1,9 +1,10 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { AppBottomNavigation } from '@/components/app-bottom-navigation';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { AuthProvider, useAuth } from '@/context/auth-context';
@@ -18,7 +19,9 @@ function Navigation() {
   const { accessToken, isReady, startupError } = useAuth();
   const router = useRouter();
   const segments = useSegments();
+  const pathname = usePathname();
   const firstSegment = segments[0];
+  const isProposalPreview = pathname.startsWith('/apercu-arbitrage');
   const isPublicRoute = firstSegment === 'login'
     || firstSegment === 'register'
     || firstSegment === 'invitation';
@@ -35,7 +38,6 @@ function Navigation() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
-        <Stack.Screen name="settings" />
         <Stack.Screen name="events/new" />
         <Stack.Screen name="events/[id]/edit" />
         <Stack.Screen name="invitation/[token]" />
@@ -52,6 +54,7 @@ function Navigation() {
           <ThemedText>{startupError}</ThemedText>
         </ThemedView>
       ) : null}
+      {accessToken && !isPublicRoute && !startupError && !isProposalPreview ? <AppBottomNavigation /> : null}
     </View>
   );
 }

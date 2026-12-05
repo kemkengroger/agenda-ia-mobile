@@ -2,7 +2,7 @@ export type TypeSaisie = 'texte' | 'voix';
 export type ModeValidation = 'apercu' | 'automatique';
 export type ActionProposition = 'ajout' | 'modification' | 'suppression';
 export type StatutProposition = 'en_attente' | 'appliquee' | 'validee' | 'annulee';
-export type StatutDemandeIA = 'traite' | 'precision_requise';
+export type StatutDemandeIA = 'conversation' | 'traite' | 'precision_requise';
 
 export interface EvenementSaisie {
   titre: string;
@@ -28,6 +28,7 @@ export interface Proposition {
   statut: StatutProposition;
   evenement?: EvenementSaisie;
   evenementCibleId?: number | null;
+  evenementCible?: Evenement | null;
   conflits?: Evenement[];
   alternatives?: CreneauAlternatif[];
   messageIA?: string | null;
@@ -38,11 +39,18 @@ export interface DemandeIARequete {
   typeSaisie: TypeSaisie;
   fuseauHoraire: string;
   dateReference?: string;
+  historique?: MessageConversationIA[];
+}
+
+export interface MessageConversationIA {
+  role: 'user' | 'assistant';
+  contenu: string;
 }
 
 export interface DemandeIAReponse {
-  demandeId: number;
+  demandeId: number | null;
   statut: StatutDemandeIA;
+  message?: string | null;
   question?: string | null;
   propositions?: Proposition[];
 }

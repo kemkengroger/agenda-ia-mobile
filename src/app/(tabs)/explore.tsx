@@ -18,10 +18,6 @@ export default function AccountScreen() {
           <ThemedText type="smallBold">{user?.nom}</ThemedText>
           <ThemedText themeColor="textSecondary">{user?.email}</ThemedText>
         </ThemedView>
-        <ThemedText type="smallBold">Mode d’ajout</ThemedText>
-        <ThemedText themeColor="textSecondary">
-          {user?.preferences.modeValidation === 'automatique' ? 'Automatique' : 'Aperçu'}
-        </ThemedText>
         <ActionButton label="Modifier mes préférences" onPress={() => router.push('/settings')} />
         <ActionButton label="Se déconnecter" onPress={() => void signOut()} secondary />
       </AppScreen>
