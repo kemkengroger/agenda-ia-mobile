@@ -5,6 +5,8 @@ import { ActionButton, AppScreen, Field, Notice } from '@/components/form-contro
 import { ThemedText } from '@/components/themed-text';
 import { useAuth } from '@/context/auth-context';
 import { ApiError, createEvent } from '@/lib/api';
+import { zonedLocalToIso } from '@/lib/format';
+import { timeZoneLabel } from '@/lib/preferences';
 
 function localDate(value: Date): string {
   const year = value.getFullYear();
@@ -17,39 +19,38 @@ function localTime(value: Date): string {
   return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
 }
 
-function isValidLocalDateTime(date: string, time: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return false;
-  const [year, month, day] = date.split('-').map(Number);
-  const [hour, minute] = time.split(':').map(Number);
-  const parsed = new Date(year, month - 1, day, hour, minute);
-  return parsed.getFullYear() === year
-    && parsed.getMonth() === month - 1
-    && parsed.getDate() === day
-    && parsed.getHours() === hour
-    && parsed.getMinutes() === minute;
+function isValidDate(date: string): boolean {
+  return zonedLocalToIso(date, '00:00') !== null;
+}
+
+function isValidTime(time: string): boolean {
+  return /^\d{2}:\d{2}$/.test(time) && zonedLocalToIso('2026-01-01', time) !== null;
 }
 
 export default function NewEventScreen() {
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
   const now = new Date();
+  const later = new Date(now.getTime() + 60 * 60 * 1000);
+  const endDefault = later.getDate() === now.getDate() ? localTime(later) : '23:59';
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(localDate(now));
   const [startTime, setStartTime] = useState(localTime(now));
-  const [endTime, setEndTime] = useState(localTime(new Date(now.getTime() + 60 * 60 * 1000)));
+  const [endTime, setEndTime] = useState(endDefault);
   const [location, setLocation] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const onSave = async () => {
     if (!accessToken) return;
-    if (!isValidLocalDateTime(date, startTime) || !isValidLocalDateTime(date, endTime)) {
+    if (!isValidDate(date) || !isValidTime(startTime) || !isValidTime(endTime)) {
       setError('Saisissez une date valide au format AAAA-MM-JJ et des heures au format HH:MM.');
       return;
     }
-    const start = new Date(`${date}T${startTime}:00`);
-    const end = new Date(`${date}T${endTime}:00`);
-    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) {
+    const timeZone = user?.preferences.fuseauHoraire;
+    const dateDebut = zonedLocalToIso(date, startTime, timeZone);
+    const dateFin = zonedLocalToIso(date, endTime, timeZone);
+    if (!dateDebut || !dateFin || Date.parse(dateFin) <= Date.parse(dateDebut)) {
       setError('Vérifiez la date et les heures : la fin doit être après le début.');
       return;
     }
@@ -59,8 +60,8 @@ export default function NewEventScreen() {
     try {
       await createEvent(accessToken, {
         titre: title.trim(),
-        dateDebut: start.toISOString(),
-        dateFin: end.toISOString(),
+        dateDebut,
+        dateFin,
         lieu: location.trim() || undefined
       });
       router.back();
@@ -77,6 +78,9 @@ export default function NewEventScreen() {
     <AppScreen>
       <ActionButton label="Annuler" onPress={() => router.back()} secondary />
       <ThemedText type="subtitle">Nouvel événement</ThemedText>
+      <ThemedText themeColor="textSecondary">
+        Les heures sont enregistrées dans le fuseau {timeZoneLabel(user?.preferences.fuseauHoraire)}.
+      </ThemedText>
       <Field label="Titre" value={title} onChangeText={setTitle} maxLength={255} />
       <Field
         label="Date (AAAA-MM-JJ)"

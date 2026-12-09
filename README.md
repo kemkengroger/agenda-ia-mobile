@@ -32,7 +32,9 @@ l'URL HTTPS publique de la gateway.
 
 - Création de compte avec consentement explicite au traitement IA, connexion
   et déconnexion avec révocation de session.
-- Choix du mode aperçu ou automatique, enregistré sur le profil utilisateur.
+- Choix du mode aperçu ou automatique, de la langue, du fuseau horaire et des
+  notifications, enregistrés sur le profil utilisateur. Les horaires de
+  l’agenda et des nouveaux événements utilisent ce fuseau et cette langue.
 - Création minimale d'un événement et partage d'un lien public valable sept
   jours.
 - Consultation d'une invitation depuis l'application ou la page Web.

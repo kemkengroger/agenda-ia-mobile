@@ -9,6 +9,7 @@ import { ThemedView } from '@/components/themed-view';
 import { useAuth } from '@/context/auth-context';
 import { ApiError, createEventShareLink, listEvents, type Event } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { timeZoneLabel } from '@/lib/preferences';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -42,12 +43,16 @@ export default function HomeScreen() {
     try {
       const { shareUrl, expireLe } = await createEventShareLink(accessToken, event.id);
       await Share.share({
-        message: `${event.titre}\n${shareUrl}\nLien valable jusqu’au ${formatDateTime(expireLe)}.`,
+        message: `${event.titre}\n${shareUrl}\nLien valable jusqu’au ${formatDateTime(expireLe, user?.preferences)}.`,
         url: shareUrl,
         title: event.titre
       });
     } catch (requestError) {
-      setError(requestError instanceof ApiError ? requestError.message : 'Impossible de partager cet événement.');
+      setError(requestError instanceof Error && requestError.name === 'AbortError'
+        ? ''
+        : requestError instanceof ApiError
+          ? requestError.message
+          : 'Impossible de partager cet événement.');
     } finally {
       setSharingId(null);
     }
@@ -63,6 +68,11 @@ export default function HomeScreen() {
               <ThemedText themeColor="textSecondary">
                 {user ? `Bonjour ${user.nom}` : 'Vos événements'}
               </ThemedText>
+              {user ? (
+                <ThemedText themeColor="textSecondary">
+                  Horaires affichés : {timeZoneLabel(user.preferences.fuseauHoraire)}
+                </ThemedText>
+              ) : null}
             </View>
             <View style={styles.headerActions}>
               <ActionButton label="Réglages" onPress={() => router.push('/settings')} secondary />
@@ -82,7 +92,7 @@ export default function HomeScreen() {
             <ThemedView key={String(event.id)} type="backgroundElement" style={styles.eventCard}>
               <View style={styles.eventDetails}>
                 <ThemedText type="subtitle" style={styles.eventTitle}>{event.titre}</ThemedText>
-                <ThemedText>{formatDateTime(event.dateDebut)}</ThemedText>
+                <ThemedText>{formatDateTime(event.dateDebut, user?.preferences)}</ThemedText>
                 <ThemedText themeColor="textSecondary">{event.lieu || 'Lieu non précisé'}</ThemedText>
               </View>
               <ActionButton

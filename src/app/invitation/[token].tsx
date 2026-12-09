@@ -4,11 +4,14 @@ import { useEffect, useState } from 'react';
 import { AppScreen, Notice } from '@/components/form-controls';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useAuth } from '@/context/auth-context';
 import { ApiError, getInvitation, type Invitation } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
 export default function InvitationScreen() {
-  const { token } = useLocalSearchParams<{ token: string }>();
+  const { token: tokenParam } = useLocalSearchParams<{ token?: string | string[] }>();
+  const token = Array.isArray(tokenParam) ? tokenParam[0] : tokenParam;
+  const { user } = useAuth();
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -50,8 +53,8 @@ export default function InvitationScreen() {
         {invitation ? (
           <ThemedView type="backgroundElement" style={{ gap: 12, padding: 18, borderRadius: 14 }}>
             <ThemedText type="subtitle">{invitation.titre}</ThemedText>
-            <ThemedText>Début : {formatDateTime(invitation.dateDebut)}</ThemedText>
-            <ThemedText>Fin : {formatDateTime(invitation.dateFin)}</ThemedText>
+            <ThemedText>Début : {formatDateTime(invitation.dateDebut, user?.preferences)}</ThemedText>
+            <ThemedText>Fin : {formatDateTime(invitation.dateFin, user?.preferences)}</ThemedText>
             {invitation.lieu ? <ThemedText>Lieu : {invitation.lieu}</ThemedText> : null}
             <ThemedText>Organisé par {invitation.organisateur}</ThemedText>
           </ThemedView>
