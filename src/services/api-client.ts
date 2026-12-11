@@ -28,13 +28,36 @@ export class ApiClientError extends Error {
   }
 }
 
+export function estErreurReseauOuIndisponible(error: unknown): boolean {
+  if (error instanceof ApiClientError) {
+    return (
+      error.code === 'RESEAU_INDISPONIBLE' ||
+      error.code === 'TIMEOUT' ||
+      error.code === 'IA_INDISPONIBLE' ||
+      error.status === 0 ||
+      error.status === 408 ||
+      error.status === 502 ||
+      error.status === 503 ||
+      error.status === 504
+    );
+  }
+  return true;
+}
+
 interface RequestOptions extends RequestInit {
   timeoutMs?: number;
   skipAuth?: boolean;
+  idempotencyKey?: string;
 }
 
 export async function apiRequest<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const { timeoutMs = 10000, skipAuth = false, headers, ...fetchOptions } = options;
+  const {
+    timeoutMs = 10000,
+    skipAuth = false,
+    idempotencyKey,
+    headers,
+    ...fetchOptions
+  } = options;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -46,6 +69,10 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
 
   if (!skipAuth && authToken) {
     requestHeaders['Authorization'] = `Bearer ${authToken}`;
+  }
+
+  if (idempotencyKey) {
+    requestHeaders['Idempotency-Key'] = idempotencyKey;
   }
 
   try {

@@ -3,6 +3,12 @@ export type ModeValidation = 'apercu' | 'automatique';
 export type ActionProposition = 'ajout' | 'modification' | 'suppression';
 export type StatutProposition = 'en_attente' | 'appliquee' | 'validee' | 'annulee';
 export type StatutDemandeIA = 'traite' | 'precision_requise';
+export type StatutFileAttenteIA =
+  | 'en_attente_reseau'
+  | 'en_cours_traitement'
+  | 'interpretee'
+  | 'precision_requise'
+  | 'erreur';
 
 export interface EvenementSaisie {
   titre: string;
@@ -38,6 +44,7 @@ export interface DemandeIARequete {
   typeSaisie: TypeSaisie;
   fuseauHoraire: string;
   dateReference?: string;
+  clientRequestId?: string;
 }
 
 export interface DemandeIAReponse {
@@ -56,4 +63,16 @@ export interface ErreurAPI {
   code: string;
   message: string;
   details?: { champ: string; message: string }[];
+}
+
+export interface DemandeIAEnFile {
+  id: string; // Identifiant unique côté client (anti-doublon / idempotence)
+  empreinteDemande: string; // Empreinte normalisée (texte + type + fuseau + fenêtre temporelle)
+  requete: DemandeIARequete;
+  modeValidation: ModeValidation;
+  dateCreation: string; // ISO 8601 au moment de la saisie hors ligne
+  statut: StatutFileAttenteIA;
+  tentatives: number;
+  dernierErreur?: string | null;
+  reponseIA?: DemandeIAReponse | null;
 }

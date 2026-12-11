@@ -16,7 +16,47 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAI } from '@/context/ai-context';
-import { envoyerDemandeIA } from '@/services/ai-service';
+import { DemandeIAEnFile } from '@/types/api';
+
+function formaterStatutFile(statut: DemandeIAEnFile['statut']): {
+  label: string;
+  couleur: string;
+  fond: string;
+} {
+  switch (statut) {
+    case 'en_attente_reseau':
+      return {
+        label: 'En attente du réseau',
+        couleur: '#E5B85C',
+        fond: '#2A2214',
+      };
+    case 'en_cours_traitement':
+      return {
+        label: 'Interprétation…',
+        couleur: '#8EA2F8',
+        fond: '#1D243B',
+      };
+    case 'interpretee':
+      return {
+        label: 'Interprétée à la reconnexion',
+        couleur: '#56C288',
+        fond: '#15291E',
+      };
+    case 'precision_requise':
+      return {
+        label: 'Précision requise',
+        couleur: '#8EA2F8',
+        fond: '#1D243B',
+      };
+    case 'erreur':
+    default:
+      return {
+        label: 'Erreur',
+        couleur: '#E06C75',
+        fond: '#2B1618',
+      };
+  }
+}
 
 export default function DemandeIAScreen() {
   const {
@@ -29,11 +69,22 @@ export default function DemandeIAScreen() {
     setDerniereReponse,
     setPropositionActive,
     reinitialiserDemande,
+    estHorsLigne,
+    setEstHorsLigne,
+    fileAttenteIA,
+    nbEnAttenteReseau,
+    traitementFileEnCours,
+    soumettreDemandeAvecFileHorsLigne,
+    synchroniserFileAuRetourReseau,
+    retirerDemandeFile,
+    nettoyerDemandesInterpretees,
+    ouvrirPropositionDepuisFile,
   } = useAI();
 
   const [chargement, setChargement] = useState(false);
   const [enregistrementVoix, setEnregistrementVoix] = useState(false);
   const [questionPrecision, setQuestionPrecision] = useState<string | null>(null);
+  const [messageInfo, setMessageInfo] = useState<string | null>(null);
 
   const handleToggleDictation = () => {
     if (enregistrementVoix) {
@@ -59,9 +110,10 @@ export default function DemandeIAScreen() {
 
     setChargement(true);
     setQuestionPrecision(null);
+    setMessageInfo(null);
 
     try {
-      const reponse = await envoyerDemandeIA(
+      const resultat = await soumettreDemandeAvecFileHorsLigne(
         {
           texte: texteDemande.trim(),
           typeSaisie,
@@ -71,7 +123,17 @@ export default function DemandeIAScreen() {
         modeValidation
       );
 
-      setDerniereReponse(reponse);
+      if (resultat.miseEnFile) {
+        setMessageInfo(
+          resultat.doublonEvite
+            ? 'Demande déjà présente dans la file hors ligne (doublon évité). Elle sera interprétée au retour du réseau.'
+            : 'Hors ligne : demande ajoutée à la file d’attente (sans doublon). Elle sera interprétée automatiquement dès la reconnexion.'
+        );
+        return;
+      }
+
+      const reponse = resultat.reponse;
+      if (!reponse) return;
 
       if (reponse.statut === 'precision_requise' && reponse.question) {
         setQuestionPrecision(reponse.question);
@@ -79,9 +141,9 @@ export default function DemandeIAScreen() {
       }
 
       const premiereProp = reponse.propositions?.[0] ?? null;
+      setDerniereReponse(reponse);
       setPropositionActive(premiereProp);
 
-      // Navigation vers l'écran 8 : Aperçu & Arbitrage (UC05)
       router.push('/apercu-arbitrage');
     } catch (err: any) {
       Alert.alert(
@@ -93,9 +155,25 @@ export default function DemandeIAScreen() {
     }
   };
 
+  const handleSimulerReconnexionEtTraiter = async () => {
+    setEstHorsLigne(false);
+    setMessageInfo(null);
+    const rapport = await synchroniserFileAuRetourReseau({
+      forcerMockSiHorsLigne: true,
+    });
+    if (rapport.premiereReponseInterpretee) {
+      router.push('/apercu-arbitrage');
+    } else if (rapport.nbTraitees > 0) {
+      setMessageInfo(
+        `${rapport.nbTraitees} demande(s) hors ligne interprétée(s) à la reconnexion sans doublon.`
+      );
+    }
+  };
+
   const handleAnnuler = () => {
     setEnregistrementVoix(false);
     setQuestionPrecision(null);
+    setMessageInfo(null);
     reinitialiserDemande();
   };
 
@@ -107,9 +185,27 @@ export default function DemandeIAScreen() {
         <ScrollView
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled">
-          {/* En-tête */}
+          {/* En-tête + indicateur d'état réseau */}
           <View style={styles.header}>
-            <Text style={styles.title}>Nouvelle demande</Text>
+            <View style={styles.headerTopRow}>
+              <Text style={styles.title}>Nouvelle demande</Text>
+              <Pressable
+                onPress={() => setEstHorsLigne(!estHorsLigne)}
+                style={[
+                  styles.networkBadge,
+                  estHorsLigne ? styles.networkBadgeOffline : styles.networkBadgeOnline,
+                ]}>
+                <Text
+                  style={[
+                    styles.networkBadgeText,
+                    estHorsLigne
+                      ? styles.networkBadgeTextOffline
+                      : styles.networkBadgeTextOnline,
+                  ]}>
+                  {estHorsLigne ? 'Hors ligne' : 'En ligne'}
+                </Text>
+              </Pressable>
+            </View>
             <Text style={styles.subtitle}>
               Décrivez un ou plusieurs événements, ou tout un programme.
             </Text>
@@ -133,7 +229,14 @@ export default function DemandeIAScreen() {
             />
           </View>
 
-          {/* Question si précision requise (OpenAPI: statut precision_requise) */}
+          {/* Message de file d'attente hors ligne / déduplication */}
+          {messageInfo ? (
+            <View style={styles.infoBanner}>
+              <Text style={styles.infoBannerText}>{messageInfo}</Text>
+            </View>
+          ) : null}
+
+          {/* Question si précision requise */}
           {questionPrecision ? (
             <View style={styles.precisionBanner}>
               <Text style={styles.precisionTitle}>Précision requise par l’IA</Text>
@@ -202,6 +305,72 @@ export default function DemandeIAScreen() {
               : "En mode automatique, les ajouts sans conflit sont inscrits directement ; les conflits et modifications restent soumis à validation."}
           </Text>
 
+          {/* File d'attente des demandes IA hors ligne (US17) */}
+          {fileAttenteIA.length > 0 ? (
+            <View style={styles.queueSection}>
+              <View style={styles.queueHeader}>
+                <Text style={styles.queueTitle}>
+                  File d’attente IA ({nbEnAttenteReseau} en attente)
+                </Text>
+                <View style={styles.queueHeaderActions}>
+                  {nbEnAttenteReseau > 0 ? (
+                    <Pressable
+                      onPress={handleSimulerReconnexionEtTraiter}
+                      disabled={traitementFileEnCours}
+                      style={styles.syncButton}>
+                      {traitementFileEnCours ? (
+                        <ActivityIndicator size="small" color="#11131C" />
+                      ) : (
+                        <Text style={styles.syncButtonText}>Traiter à la reconnexion</Text>
+                      )}
+                    </Pressable>
+                  ) : (
+                    <Pressable onPress={nettoyerDemandesInterpretees}>
+                      <Text style={styles.clearLink}>Effacer traitées</Text>
+                    </Pressable>
+                  )}
+                </View>
+              </View>
+
+              {fileAttenteIA.map((item) => {
+                const badge = formaterStatutFile(item.statut);
+                const estInterpretee =
+                  item.statut === 'interpretee' && Boolean(item.reponseIA);
+                return (
+                  <View key={item.id} style={styles.queueCard}>
+                    <View style={styles.queueCardTop}>
+                      <View style={[styles.statusPill, { backgroundColor: badge.fond }]}>
+                        <Text style={[styles.statusPillText, { color: badge.couleur }]}>
+                          {badge.label}
+                        </Text>
+                      </View>
+                      <Pressable onPress={() => retirerDemandeFile(item.id)}>
+                        <Text style={styles.removeText}>Retirer</Text>
+                      </Pressable>
+                    </View>
+
+                    <Text style={styles.queueText} numberOfLines={2}>
+                      {item.requete.texte}
+                    </Text>
+
+                    {estInterpretee ? (
+                      <Pressable
+                        onPress={() => {
+                          ouvrirPropositionDepuisFile(item);
+                          router.push('/apercu-arbitrage');
+                        }}
+                        style={styles.openProposalBtn}>
+                        <Text style={styles.openProposalText}>
+                          Voir la proposition interprétée →
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+
           {/* Actions basses */}
           <View style={styles.footerActions}>
             <Pressable
@@ -215,7 +384,11 @@ export default function DemandeIAScreen() {
               {chargement ? (
                 <ActivityIndicator color="#12141D" />
               ) : (
-                <Text style={styles.primaryButtonText}>Analyser et voir l’aperçu</Text>
+                <Text style={styles.primaryButtonText}>
+                  {estHorsLigne
+                    ? 'Mettre en file hors ligne'
+                    : 'Analyser et voir l’aperçu'}
+                </Text>
               )}
             </Pressable>
 
@@ -252,11 +425,41 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: 18,
   },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 6,
+  },
   title: {
     fontSize: 28,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginBottom: 6,
+  },
+  networkBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  networkBadgeOnline: {
+    backgroundColor: '#15291E',
+    borderColor: '#2B5E42',
+  },
+  networkBadgeOffline: {
+    backgroundColor: '#2A2214',
+    borderColor: '#6E531E',
+  },
+  networkBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  networkBadgeTextOnline: {
+    color: '#56C288',
+  },
+  networkBadgeTextOffline: {
+    color: '#E5B85C',
   },
   subtitle: {
     fontSize: 15,
@@ -276,6 +479,19 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 23,
     minHeight: 105,
+  },
+  infoBanner: {
+    marginTop: 12,
+    backgroundColor: '#241E14',
+    borderColor: '#695122',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+  },
+  infoBannerText: {
+    color: '#E5B85C',
+    fontSize: 13,
+    lineHeight: 19,
   },
   precisionBanner: {
     marginTop: 12,
@@ -297,8 +513,8 @@ const styles = StyleSheet.create({
   },
   micSection: {
     alignItems: 'center',
-    marginTop: 26,
-    marginBottom: 22,
+    marginTop: 24,
+    marginBottom: 20,
   },
   micButton: {
     width: 72,
@@ -355,7 +571,88 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: '#9BA1A6',
-    marginBottom: 24,
+    marginBottom: 20,
+  },
+  queueSection: {
+    backgroundColor: '#18191C',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#2C2D32',
+    padding: 14,
+    marginBottom: 20,
+    gap: 10,
+  },
+  queueHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  queueTitle: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  queueHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  syncButton: {
+    backgroundColor: '#8298F8',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  syncButtonText: {
+    color: '#11131C',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  clearLink: {
+    color: '#9BA1A6',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  queueCard: {
+    backgroundColor: '#121212',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#26282E',
+    padding: 12,
+    gap: 6,
+  },
+  queueCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  removeText: {
+    color: '#E06C75',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  queueText: {
+    color: '#E6E8EC',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  openProposalBtn: {
+    marginTop: 2,
+  },
+  openProposalText: {
+    color: '#8EA2F8',
+    fontSize: 12,
+    fontWeight: '700',
   },
   footerActions: {
     marginTop: 'auto',

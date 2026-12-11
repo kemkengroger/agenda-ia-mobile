@@ -82,16 +82,22 @@ function buildMockResponse(
 
 export async function envoyerDemandeIA(
   requete: DemandeIARequete,
-  mode: ModeValidation = 'apercu'
+  mode: ModeValidation = 'apercu',
+  options?: {
+    idempotencyKey?: string;
+    allowMockFallback?: boolean;
+  }
 ): Promise<DemandeIAReponse> {
+  const autoriserMock = options?.allowMockFallback ?? USE_MOCK_FALLBACK;
   try {
     return await apiRequest<DemandeIAReponse>('/ai/requests', {
       method: 'POST',
       body: JSON.stringify(requete),
       timeoutMs: AI_TIMEOUT_MS,
+      idempotencyKey: options?.idempotencyKey,
     });
   } catch (error) {
-    if (USE_MOCK_FALLBACK) {
+    if (autoriserMock) {
       await new Promise((resolve) => setTimeout(resolve, 650));
       return buildMockResponse(requete, mode);
     }
