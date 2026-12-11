@@ -1,8 +1,3 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
 import '@/global.css';
 
 import { Platform } from 'react-native';
@@ -14,13 +9,29 @@ export const Colors = {
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
+    accent: '#7C93F5',
+    accentDark: '#1E2542',
+    border: '#D4D6DC',
+    warningBg: '#FEF7E6',
+    warningBorder: '#D99B26',
+    warningText: '#92600A',
+    dangerBorder: '#E5484D',
+    dangerText: '#CE2C31',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#FFFFFF',
+    background: '#121212',
+    backgroundElement: '#1E1E1E',
+    backgroundSelected: '#252B42',
+    textSecondary: '#9BA1A6',
+    accent: '#8298F8',
+    accentDark: '#1C223B',
+    border: '#2E3035',
+    warningBg: '#262014',
+    warningBorder: '#6E531E',
+    warningText: '#E2B459',
+    dangerBorder: '#5C2428',
+    dangerText: '#E57373',
   },
 } as const;
 
@@ -28,13 +39,9 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
 export const Fonts = Platform.select({
   ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
     sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
     serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
     mono: 'ui-monospace',
   },
   default: {
